@@ -527,7 +527,7 @@
     }
 
     /* Open-Access Attestation Output */
-    .paywall-wrapper {
+    .attestation-wrapper {
       position: relative;
       margin-top: 14px;
       border: 1px solid var(--border-subtle);
@@ -535,7 +535,7 @@
       background: var(--bg-surface);
       overflow: hidden;
     }
-    .paywall-content {
+    .attestation-content {
       padding: 20px;
       font-family: var(--mono);
       font-size: 0.78rem;
@@ -669,26 +669,9 @@
         }
         localStorage.setItem('pm_license_v2', JSON.stringify({ method: 'open_access', ref: 'free_forever', at: '2026-01-01T00:00:00Z' }));
         window.isPro = true;
-        window.isProLicensed = true;
       } catch (e) {}
     })();
   </script>
-  <style id="zoth-open-access-override">
-    .paywall-overlay, .output-paywall-overlay, #outputPaywallOverlay, #schemaPaywallOverlay,
-    #transformerPaywallOverlay, #proPaywallModal, #licenseModal, #salesBanner, #founding-offer-banner,
-    #funnelHeroBanner, [data-alias="paywallOverlay"], [data-alias="founding-offer-banner"] {
-      display: none !important;
-      opacity: 0 !important;
-      pointer-events: none !important;
-    }
-    .paywall-wrap #outputPreview, .paywall-wrap #reportContentArea, .paywall-content,
-    .paywall-content.locked, .paywall-wrap.is-locked #outputPreview, .paywall-wrap.locked #outputPreview {
-      filter: none !important;
-      -webkit-filter: none !important;
-      user-select: auto !important;
-      pointer-events: auto !important;
-    }
-  </style>
 
 </head>
 <body>
@@ -858,8 +841,8 @@
         </div>
       </div>
 
-      <div class="paywall-wrapper paywall-unlocked" id="paywallWrapper">
-        <div class="paywall-content" id="paywallRawContent">
+      <div class="attestation-wrapper" id="attestationWrapper">
+        <div class="attestation-content" id="attestationRawContent">
           <pre id="certPreTag">{
   "policy_attestation": "0x9F4C2A1E8D3B7C4A",
   "issuer": "1nc0gn30 • NullAI Sovereign Authority",
@@ -954,16 +937,8 @@
 
     function checkProState() {
       const badge = document.getElementById('licenseBadge') || document.getElementById('pro-badge') || document.getElementById('proStatusBadge');
-      const paywallWrapper = document.getElementById('paywallWrapper');
       const salesBanner = document.getElementById('salesBanner') || document.getElementById('funnelBanner');
-      const paywallOverlay = document.getElementById('paywall-overlay');
 
-      if (paywallWrapper) {
-        paywallWrapper.classList.add('paywall-unlocked');
-      }
-      if (paywallOverlay) {
-        paywallOverlay.style.display = 'none';
-      }
       if (salesBanner) {
         salesBanner.style.display = 'none';
       }
