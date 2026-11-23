@@ -42,7 +42,7 @@
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": "SoftwareApplication",
+        "@type": ["WebApplication", "SoftwareApplication"],
         "name": "Agent Policy Auditor",
         "url": "https://policy.nullai.tech/",
         "applicationCategory": "SecurityApplication",
@@ -526,7 +526,7 @@
       box-shadow: 0 0 12px rgba(212, 175, 55, 0.4);
     }
 
-    /* Frosted Paywall Blur Output */
+    /* Open-Access Attestation Output */
     .paywall-wrapper {
       position: relative;
       margin-top: 14px;
@@ -542,29 +542,7 @@
       color: var(--text-muted);
       max-height: 280px;
       overflow-y: auto;
-      filter: none;
-      user-select: none;
-      transition: filter 0.3s ease;
-    }
-    .paywall-unlocked .paywall-content {
-      filter: none !important;
-      user-select: auto !important;
-    }
-    .paywall-overlay {
-      position: absolute;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background: rgba(8, 8, 11, 0.78);
-      backdrop-filter: none;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      text-align: center;
-      z-index: 10;
-    }
-    .paywall-unlocked .paywall-overlay {
-      display: none !important;
+      user-select: auto;
     }
     .lock-card {
       background: var(--bg-card);
