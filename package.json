@@ -1,13 +1,13 @@
 {
   "name": "agent-policy-auditor",
-  "version": "2.5.0",
-  "description": "Time-bound capability leasing broker, permission verifier, and static manifest security auditor for AI agents.",
-  "author": "1nc0gn30 (@1nc0gn30) • NullAI",
+  "version": "2.6.0",
+  "description": "Time-bound HMAC-SHA256 capability leasing broker, action verifier, stdio MCP server, and OWASP LLM manifest security auditor for AI agents.",
+  "author": "Neal Frazier Tech (@1nc0gn30) • NullAI Platform",
   "license": "MIT",
   "scripts": {
     "start": "PYTHONPATH=src python3 -m agent_policy_auditor.cli serve --port 8106",
     "serve": "PYTHONPATH=src python3 -m agent_policy_auditor.cli serve --port 8106",
-    "serve:public": "python3 -m http.server 8106 --directory public",
-    "test": "PYTHONPATH=src python3 -m pytest -q tests"
+    "mcp": "PYTHONPATH=src python3 -m agent_policy_auditor.cli mcp",
+    "test": "PYTHONPATH=src python3 -m pytest -v tests"
   }
 }

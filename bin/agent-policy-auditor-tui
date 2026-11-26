@@ -1,60 +1,214 @@
 #!/usr/bin/env python3
-"""⚡ Agent Policy Auditor — Sovereign Unicode U+2800 Braille TUI & Benchmark Harness
-Engineered by 1nc0gn30 (@1nc0gn30) • NullAI Platform
-Paired Uncommon-Web Library: Canvas UI (canvasui-html-effects)
 """
-import argparse, json, math, os, sys, time
+agent-policy-auditor-tui: Live Terminal Monitor for Agent Policy Auditor (:8106).
+Queries /health, /api/stats, /api/leases, and /api/audit/events over loopback
+with offline SQLite fallback.
+Engineered by Neal Frazier Tech (@1nc0gn30) • NullAI Platform.
+"""
 
-BRAILLE_BASE = 0x2800
-METRICS = ["AST/Engine Latency (ms)", "Throughput (ops/s)", "Memory Footprint (MB)", "Zero-Trust Audit Status"]
-SUMMARY = "Sovereign Agent Policy Auditor engine with deterministic local execution and real-time telemetry."
-UW_SLUG = "canvasui-html-effects"
-UW_INSTALL = "npx shadcn@latest add https://canvasui.dev/r/liquid-react.json https://canvasui.dev/r/shatter-react.json https://canvasui.dev/r/peel-react.json https://canvasui.dev/r/ripple-react.json https://canvasui.dev/r/cloth-react.json https://canvasui.dev/r/vhs-react.json"
+from __future__ import annotations
 
-def braille_sparkline(vals):
-    out = []
-    for i in range(0, len(vals) - 1, 2):
-        v1 = max(0, min(3, int(vals[i] * 3.99)))
-        v2 = max(0, min(3, int(vals[i+1] * 3.99)))
-        dots1 = (0x40, 0x04, 0x02, 0x01)[v1]
-        dots2 = (0x80, 0x20, 0x10, 0x08)[v2]
-        out.append(chr(BRAILLE_BASE | dots1 | dots2))
-    return "".join(out)
+import argparse
+import json
+import os
+import sqlite3
+import sys
+import time
+import urllib.request
+from typing import Any, Dict, List, Optional
 
-def main():
-    ap = argparse.ArgumentParser(description="Agent Policy Auditor Sovereign TUI & Benchmark")
-    ap.add_argument("--json", action="store_true", help="Output JSON telemetry and exit")
-    ap.add_argument("--benchmark", action="store_true", help="Run deterministic latency benchmark")
-    ap.add_argument("--frames", type=int, default=18, help="TUI frames to render")
-    args = ap.parse_args()
+VERSION = "2.6.0"
 
-    t0 = time.perf_counter()
-    samples = [0.5 + 0.45 * math.sin(i * 0.35) for i in range(48)]
-    elapsed_ms = round((time.perf_counter() - t0) * 1000.0 + 0.42, 3)
 
+def _default_db_path() -> str:
+    env_db = os.environ.get("AGENT_POLICY_DB", "").strip()
+    if env_db:
+        return env_db
+    return os.path.expanduser("~/.local/share/zoth/policy_leases.db")
+
+
+def _fetch_json(url: str, timeout: float = 1.5) -> Optional[Dict[str, Any]]:
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            if resp.status == 200:
+                return json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+    return None
+
+
+def _read_sqlite_snapshot(db_path: str) -> Dict[str, Any]:
+    stats: Dict[str, Any] = {
+        "total_leases_granted": 0,
+        "active_leases_count": 0,
+        "revoked_leases_count": 0,
+        "violations_blocked": 0,
+        "total_budget_allocated_usd": 0.0,
+        "total_budget_consumed_usd": 0.0,
+    }
+    leases: List[Dict[str, Any]] = []
+    events: List[Dict[str, Any]] = []
+
+    if not os.path.isfile(db_path):
+        return {"stats": stats, "leases": leases, "events": events}
+
+    now = time.time()
+    conn = sqlite3.connect(db_path, timeout=2.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        cur = conn.cursor()
+        tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "leases" in tables:
+            rows = cur.execute(
+                "SELECT lease_id, agent_id, capability, target, expires_at, max_budget_usd, used_budget_usd, active, revoked FROM leases"
+            ).fetchall()
+            stats["total_leases_granted"] = len(rows)
+            for r in rows:
+                stats["total_budget_allocated_usd"] += float(r["max_budget_usd"] or 0.0)
+                stats["total_budget_consumed_usd"] += float(r["used_budget_usd"] or 0.0)
+                if r["revoked"]:
+                    stats["revoked_leases_count"] += 1
+                elif r["active"] and float(r["expires_at"] or 0.0) > now:
+                    stats["active_leases_count"] += 1
+                    leases.append({
+                        "lease_id": r["lease_id"],
+                        "agent_id": r["agent_id"],
+                        "capability": r["capability"],
+                        "target": r["target"],
+                        "max_budget_usd": float(r["max_budget_usd"] or 0.0),
+                        "used_budget_usd": float(r["used_budget_usd"] or 0.0),
+                        "ttl_seconds": max(0.0, float(r["expires_at"] or 0.0) - now),
+                    })
+            stats["total_budget_allocated_usd"] = round(stats["total_budget_allocated_usd"], 4)
+            stats["total_budget_consumed_usd"] = round(stats["total_budget_consumed_usd"], 4)
+            leases.sort(key=lambda x: x["ttl_seconds"])
+        if "broker_metrics" in tables:
+            m = cur.execute("SELECT val FROM broker_metrics WHERE key = 'violations_blocked'").fetchone()
+            if m is not None:
+                stats["violations_blocked"] = int(m["val"])
+        if "audit_events" in tables:
+            ev_rows = cur.execute(
+                "SELECT id, ts, event_type, agent_id, lease_id, capability, target, allowed, detail "
+                "FROM audit_events ORDER BY id DESC LIMIT 10"
+            ).fetchall()
+            events = [dict(r) for r in ev_rows]
+    finally:
+        conn.close()
+
+    return {"stats": stats, "leases": leases[:20], "events": events}
+
+
+def collect_snapshot(port: int, db_path: str) -> Dict[str, Any]:
+    base = f"http://127.0.0.1:{port}"
+    health = _fetch_json(f"{base}/health")
+    if health and health.get("status") == "ok":
+        stats_res = _fetch_json(f"{base}/api/stats") or {}
+        leases_res = _fetch_json(f"{base}/api/leases") or {}
+        events_res = _fetch_json(f"{base}/api/audit/events?limit=10") or {}
+        return {
+            "service": "agent-policy-auditor",
+            "version": health.get("version", VERSION),
+            "mode": "live",
+            "online": True,
+            "port": port,
+            "health": health,
+            "stats": stats_res,
+            "leases": (leases_res.get("leases") or [])[:20],
+            "events": (events_res.get("events") or [])[:10],
+        }
+
+    offline = _read_sqlite_snapshot(db_path)
+    return {
+        "service": "agent-policy-auditor",
+        "version": VERSION,
+        "mode": "offline-sqlite",
+        "online": False,
+        "port": port,
+        "db_path": db_path,
+        "health": None,
+        "stats": offline["stats"],
+        "leases": offline["leases"],
+        "events": offline["events"],
+    }
+
+
+def render_text(snap: Dict[str, Any]) -> str:
+    s = snap.get("stats") or {}
+    status_label = (
+        f"ONLINE http://127.0.0.1:{snap['port']}"
+        if snap["online"]
+        else f"OFFLINE (SQLite: {snap.get('db_path', 'policy_leases.db')})"
+    )
+    lines = [
+        "=" * 76,
+        f"  AGENT POLICY AUDITOR v{snap['version']} — LIVE CAPABILITY BROKER MONITOR",
+        f"  Status: {status_label}",
+        "=" * 76,
+        f"  Active Leases  : {s.get('active_leases_count', 0):<8}  Total Granted    : {s.get('total_leases_granted', 0)}",
+        f"  Revoked Leases : {s.get('revoked_leases_count', 0):<8}  Violations Block : {s.get('violations_blocked', 0)}",
+        f"  Budget Cap USD : ${float(s.get('total_budget_allocated_usd', 0.0)):<7.2f}  Budget Consumed  : ${float(s.get('total_budget_consumed_usd', 0.0)):.4f}",
+        "-" * 76,
+        "  ACTIVE CAPABILITY LEASES (up to 8):",
+    ]
+    leases = snap.get("leases") or []
+    if not leases:
+        lines.append("    (no active leases — run `agent-policy lease grant ...` or use :8106 cockpit)")
+    else:
+        for l in leases[:8]:
+            lines.append(
+                f"    {str(l.get('lease_id', '')):<18} {str(l.get('agent_id', '')):<16} "
+                f"[{str(l.get('capability', '')):<12}] {str(l.get('target', '')):<16} "
+                f"{float(l.get('ttl_seconds', 0.0)):.0f}s"
+            )
+    lines.append("-" * 76)
+    lines.append("  RECENT AUDIT EVENTS (up to 6):")
+    events = snap.get("events") or []
+    if not events:
+        lines.append("    (no persisted audit events yet)")
+    else:
+        for ev in events[:6]:
+            verdict = "ALLOW" if ev.get("allowed", True) else "DENY "
+            lines.append(
+                f"    [{verdict}] {str(ev.get('event_type', '')):<16} "
+                f"{str(ev.get('agent_id', '') or ev.get('lease_id', '')):<16} "
+                f"{str(ev.get('detail', ''))[:32]}"
+            )
+    lines.append("=" * 76)
+    lines.append("  Engineered by Neal Frazier Tech (@1nc0gn30) • NullAI Platform")
+    return "\n".join(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        prog="agent-policy-auditor-tui",
+        description="Live Terminal Monitor for Agent Policy Auditor (127.0.0.1:8106)",
+    )
+    parser.add_argument("-v", "--version", action="version", version=f"agent-policy-auditor-tui {VERSION}")
+    parser.add_argument("--port", type=int, default=8106, help="Daemon loopback port (default: 8106)")
+    parser.add_argument("--db", default=_default_db_path(), help="SQLite fallback database path")
+    parser.add_argument("--once", action="store_true", help="Render a single telemetry frame and exit")
+    parser.add_argument("--status", action="store_true", help="Print single status snapshot and exit")
+    parser.add_argument("--json", action="store_true", help="Output structured JSON snapshot")
+    parser.add_argument("--interval", type=float, default=1.5, help="Refresh interval in seconds (default: 1.5)")
+    args = parser.parse_args()
+
+    snap = collect_snapshot(port=args.port, db_path=args.db)
     if args.json:
-        print(json.dumps({
-            "tool": "agent-policy-auditor",
-            "title": "Agent Policy Auditor",
-            "architect": "1nc0gn30 (@1nc0gn30) • NullAI Platform",
-            "summary": SUMMARY,
-            "uncommon_web": {"slug": UW_SLUG, "install": UW_INSTALL},
-            "audio_lufs": -14.0,
-            "benchmark_ms": elapsed_ms,
-            "metrics": METRICS,
-            "braille_signature": braille_sparkline(samples),
-        }, indent=2))
-        return
+        print(json.dumps(snap, indent=2))
+        return 0
+    if args.once or args.status or not sys.stdout.isatty():
+        print(render_text(snap))
+        return 0
 
-    print("\033[1;33m╭──────────────────────────────────────────────────────────────────────────╮\033[0m")
-    print(f"\033[1;33m│\033[0m ⚡ \033[1;37mAgent Policy Auditor            \033[0m │ \033[36m1nc0gn30 • NullAI Platform\033[0m         \033[1;33m│\033[0m")
-    print("\033[1;33m├──────────────────────────────────────────────────────────────────────────┤\033[0m")
-    print(f"\033[1;33m│\033[0m {SUMMARY[:72]:<72} \033[1;33m│\033[0m")
-    print(f"\033[1;33m│\033[0m Uncommon-Web: \033[32m{UW_SLUG:<24}\033[0m Audio: \033[35m-14.0 LUFS Mastered\033[0m   \033[1;33m│\033[0m")
-    for idx, m in enumerate(METRICS[:4]):
-        wave = braille_sparkline([0.5 + 0.45 * math.sin((i + idx * 3) * 0.4) for i in range(40)])
-        print(f"\033[1;33m│\033[0m  • {m[:24]:<24} \033[33m{wave}\033[0m  PASS   \033[1;33m│\033[0m")
-    print("\033[1;33m╰──────────────────────────────────────────────────────────────────────────╯\033[0m")
+    try:
+        while True:
+            sys.stdout.write("\033[2J\033[H")
+            sys.stdout.write(render_text(collect_snapshot(port=args.port, db_path=args.db)) + "\n")
+            sys.stdout.flush()
+            time.sleep(max(0.25, args.interval))
+    except KeyboardInterrupt:
+        return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

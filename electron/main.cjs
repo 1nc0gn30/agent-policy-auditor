@@ -4,28 +4,25 @@ const fs = require('fs');
 const http = require('http');
 const { spawn } = require('child_process');
 
-// Linux & VM GPU Safeguards
-app.commandLine.appendSwitch('no-sandbox');
+// Preserve Electron Chromium sandbox by default (zero --no-sandbox / --disable-gpu-sandbox)
 app.commandLine.appendSwitch('disable-dev-shm-usage');
-app.commandLine.appendSwitch('disable-gpu-sandbox');
-app.commandLine.appendSwitch('enable-features', 'UseOzonePlatform');
-app.commandLine.appendSwitch('ozone-platform', 'x11');
 
 const IS_SMOKE = process.argv.includes('--smoke-test');
-const TOOL_ID = "agent-policy-auditor";
-const TOOL_NAME = "Agent Policy Auditor";
+const TOOL_ID = 'agent-policy-auditor';
+const TOOL_NAME = 'Agent Policy Auditor';
 const BACKEND_PORT = Number(process.env.PORT || 8106);
 const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
 
 let mainWindow = null;
 let backendProcess = null;
+let startedByElectron = false;
 const consoleErrors = [];
 
 function isBackendRunning() {
   return new Promise((resolve) => {
-    const req = http.get(BACKEND_URL, (res) => {
+    const req = http.get(`${BACKEND_URL}/health`, (res) => {
       res.resume();
-      resolve(res.statusCode >= 200 && res.statusCode < 500);
+      resolve(res.statusCode === 200);
     });
     req.on('error', () => resolve(false));
     req.setTimeout(1200, () => {
@@ -38,34 +35,34 @@ function isBackendRunning() {
 function startBackend() {
   const rootDir = path.resolve(__dirname, '..');
   const env = { ...process.env, PORT: String(BACKEND_PORT), PYTHONUNBUFFERED: '1' };
-  let cmd = 'python3';
-  let args = ['server.py', '--port', String(BACKEND_PORT)];
+  const cmd = 'python3';
+  let args = ['server.py', '--host', '127.0.0.1', '--port', String(BACKEND_PORT)];
 
-  if (fs.existsSync(path.join(rootDir, 'server.js'))) {
-    cmd = 'node';
-    args = ['server.js', '--port', String(BACKEND_PORT)];
-  } else if (fs.existsSync(path.join(rootDir, 'server.py'))) {
-    cmd = 'python3';
-    args = ['server.py', '--port', String(BACKEND_PORT)];
-  } else if (fs.existsSync(path.join(rootDir, 'zoth_relay', 'server.py'))) {
-    cmd = 'python3';
-    args = ['-m', 'zoth_relay.server', '--port', String(BACKEND_PORT)];
-  } else if (fs.existsSync(path.join(rootDir, 'src'))) {
+  if (!fs.existsSync(path.join(rootDir, 'server.py'))) {
     const srcDir = path.join(rootDir, 'src');
-    const pkgs = fs.readdirSync(srcDir).filter((d) => fs.existsSync(path.join(srcDir, d, 'cli.py')));
-    if (pkgs.length > 0) {
-      env.PYTHONPATH = env.PYTHONPATH ? `${srcDir}:${env.PYTHONPATH}` : srcDir;
-      args = ['-m', `${pkgs[0]}.cli`, 'serve', '--port', String(BACKEND_PORT)];
-    }
+    env.PYTHONPATH = env.PYTHONPATH ? `${srcDir}:${env.PYTHONPATH}` : srcDir;
+    args = ['-m', 'agent_policy_auditor.cli', 'serve', '--host', '127.0.0.1', '--port', String(BACKEND_PORT)];
   }
 
   backendProcess = spawn(cmd, args, {
     cwd: rootDir,
     stdio: 'ignore',
-    detached: true,
+    detached: false,
     env,
   });
-  backendProcess.unref();
+  startedByElectron = true;
+}
+
+function stopBackend() {
+  if (startedByElectron && backendProcess && !backendProcess.killed) {
+    try {
+      backendProcess.kill('SIGTERM');
+    } catch (_err) {
+      // ignore if already exited
+    }
+    backendProcess = null;
+    startedByElectron = false;
+  }
 }
 
 async function waitForBackend(maxAttempts = 35, interval = 200) {
@@ -84,10 +81,11 @@ function createWindow() {
     minHeight: 700,
     show: !IS_SMOKE,
     backgroundColor: '#08080B',
-    title: `${TOOL_NAME} // ZothOS Sovereign Workstation (:${BACKEND_PORT})`,
+    title: `${TOOL_NAME} v2.6.0 // ZothOS Sovereign Workstation (:${BACKEND_PORT})`,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: true,
     },
     autoHideMenuBar: true,
   });
@@ -101,7 +99,8 @@ function createWindow() {
   if (IS_SMOKE) {
     const timer = setTimeout(() => {
       console.log(JSON.stringify({ tool: TOOL_ID, port: BACKEND_PORT, ok: false, error: 'timeout' }));
-      app.exit(1); process.exit(1);
+      stopBackend();
+      app.exit(1);
     }, 10000);
 
     mainWindow.webContents.once('dom-ready', async () => {
@@ -111,9 +110,9 @@ function createWindow() {
           title: document.title || '',
           textLen: (document.body && document.body.innerText ? document.body.innerText.trim().length : 0),
           htmlLen: (document.documentElement ? document.documentElement.innerHTML.length : 0),
-          buttons: document.querySelectorAll('button, a, input, select, canvas').length
+          buttons: document.querySelectorAll('button, a, input, select').length
         })`);
-        const ok = metrics.htmlLen > 100;
+        const ok = metrics.htmlLen > 100 && consoleErrors.length === 0;
         console.log(JSON.stringify({
           tool: TOOL_ID,
           name: TOOL_NAME,
@@ -121,12 +120,14 @@ function createWindow() {
           url: BACKEND_URL,
           ok,
           ...metrics,
-          consoleErrors: consoleErrors.slice(0, 5)
+          consoleErrors: consoleErrors.slice(0, 5),
         }));
-        app.exit(ok ? 0 : 1); process.exit(ok ? 0 : 1);
+        stopBackend();
+        app.exit(ok ? 0 : 1);
       } catch (err) {
         console.log(JSON.stringify({ tool: TOOL_ID, port: BACKEND_PORT, ok: false, error: String(err) }));
-        app.exit(1); process.exit(1);
+        stopBackend();
+        app.exit(1);
       }
     });
   }
@@ -153,7 +154,12 @@ app.whenReady().then(async () => {
   createWindow();
 });
 
+app.on('before-quit', () => {
+  stopBackend();
+});
+
 app.on('window-all-closed', () => {
+  stopBackend();
   if (process.platform !== 'darwin') {
     app.quit();
   }
