@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Agent Policy Auditor v2.6.0 — Capability Lease Broker & Manifest Security Auditor</title>
+  <title>Agent Policy Auditor v2.7.0 — Capability Lease Broker & Manifest Security Auditor</title>
   <meta name="description" content="Zero-dependency Python 3.10+ capability leasing broker, live HMAC-SHA256 action verifier, stdio MCP server, and OWASP LLM manifest security auditor for AI agents.">
   <meta name="keywords" content="AI agent security, capability lease, permission broker, policy auditor, MCP security, OWASP LLM, NIST AI RMF, Neal Frazier Tech, NullAI">
   <meta name="author" content="Neal Frazier Tech (@1nc0gn30)">
@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" href="/assets/icon.png">
 
   <!-- OpenGraph Metadata -->
-  <meta property="og:title" content="Agent Policy Auditor v2.6.0 — Capability Lease Broker & Manifest Auditor">
+  <meta property="og:title" content="Agent Policy Auditor v2.7.0 — Capability Lease Broker & Manifest Auditor">
   <meta property="og:description" content="Time-bound HMAC-SHA256 capability leasing broker, live action verifier, 4-tool stdio MCP server, and OWASP LLM manifest auditor for AI agents.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://policy.nullai.tech/">
@@ -26,7 +26,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@1nc0gn30">
   <meta name="twitter:creator" content="@1nc0gn30">
-  <meta name="twitter:title" content="Agent Policy Auditor v2.6.0 — Capability Lease Broker & Security Auditor">
+  <meta name="twitter:title" content="Agent Policy Auditor v2.7.0 — Capability Lease Broker & Security Auditor">
   <meta name="twitter:description" content="Zero-dependency capability leasing broker, action verifier, stdio MCP server, and manifest security auditor for AI agents.">
   <meta name="twitter:image" content="https://policy.nullai.tech/assets/banner.png">
 
@@ -38,7 +38,7 @@
       {
         "@type": ["WebApplication", "SoftwareApplication"],
         "name": "Agent Policy Auditor",
-        "softwareVersion": "2.6.0",
+        "softwareVersion": "2.7.0",
         "url": "https://policy.nullai.tech/",
         "applicationCategory": "SecurityApplication",
         "operatingSystem": "Linux, POSIX, macOS, Windows",
@@ -784,7 +784,7 @@
           <h1 class="brand-title">AGENT POLICY AUDITOR</h1>
           <div class="brand-badges">
             <span class="status-pill pill-live" id="daemonStatusBadge">● CONNECTING :8106</span>
-            <span class="status-pill pill-version">v2.6.0 · LOCAL DAEMON &amp; MCP</span>
+            <span class="status-pill pill-version">v2.7.0 · LOCAL DAEMON &amp; MCP</span>
           </div>
         </div>
       </div>
@@ -1006,7 +1006,7 @@
     (function () {
       'use strict';
 
-      const APP_VERSION = '2.6.0';
+      const APP_VERSION = '2.7.0';
       const IS_HTTP = window.location.protocol === 'http:' || window.location.protocol === 'https:';
 
       let daemonOnline = false;
@@ -1161,9 +1161,23 @@
           tr.appendChild(tdBudget);
 
           const tdTtl = document.createElement('td');
-          const bTtl = document.createElement('strong');
-          bTtl.textContent = `${Math.max(0, Math.floor(Number(l.ttl_seconds || 0)))}s`;
-          tdTtl.appendChild(bTtl);
+          const nowS = Date.now() / 1000;
+          const expS = Number(l.expires_at);
+          const remS = Number.isFinite(expS) && expS > 0
+            ? Math.max(0, Math.floor(expS - nowS))
+            : Math.max(0, Math.floor(Number(l.ttl_seconds || 0)));
+          if (remS <= 0) {
+            const exp = document.createElement('span');
+            exp.className = 'badge badge-warn';
+            exp.textContent = 'EXPIRED';
+            tdTtl.appendChild(exp);
+            tr.style.opacity = '0.55';
+          } else {
+            const bTtl = document.createElement('strong');
+            bTtl.textContent = `${remS}s`;
+            if (remS <= 60) bTtl.style.color = 'var(--gold-primary, #E8B13C)';
+            tdTtl.appendChild(bTtl);
+          }
           tr.appendChild(tdTtl);
 
           const tdAction = document.createElement('td');
@@ -1453,7 +1467,7 @@
         } else if (type === 'safe') {
           textarea.value = JSON.stringify({
             name: 'sovereign_auditor_agent',
-            version: '2.6.0',
+            version: '2.7.0',
             tools: [
               { name: 'read_file_safe', description: 'Read-only access bounded to workspace', parameters: { type: 'object', properties: { allowed_dir: { type: 'string' } } } },
               { name: 'format_linter', description: 'AST syntax analysis with zero subprocess execution', parameters: { type: 'object', properties: { source: { type: 'string' } } } }

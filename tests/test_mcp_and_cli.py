@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from agent_policy_auditor import __version__ as PKG_VERSION
 from agent_policy_auditor.broker import PolicyBroker
 from agent_policy_auditor.mcp_server import run_stdio_server
 
@@ -68,7 +69,7 @@ class TestMCPAndCLI(unittest.TestCase):
 
         responses = [json.loads(line) for line in stdout.getvalue().strip().splitlines()]
         self.assertEqual(len(responses), 4)  # notification yields no response
-        self.assertEqual(responses[0]["result"]["serverInfo"]["version"], "2.6.0")
+        self.assertEqual(responses[0]["result"]["serverInfo"]["version"], PKG_VERSION)
 
         tool_names = [t["name"] for t in responses[1]["result"]["tools"]]
         self.assertEqual(
@@ -128,7 +129,7 @@ class TestMCPAndCLI(unittest.TestCase):
             text=True,
             check=True,
         )
-        self.assertIn("2.6.0", res.stdout)
+        self.assertIn(PKG_VERSION, res.stdout)
 
         # Grant via CLI
         res_g = subprocess.run(

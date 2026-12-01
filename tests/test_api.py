@@ -13,6 +13,7 @@ import unittest
 import urllib.error
 import urllib.request
 
+from agent_policy_auditor import __version__ as PKG_VERSION
 from agent_policy_auditor.broker import PolicyBroker
 from agent_policy_auditor.web_cockpit import MAX_BODY_BYTES, create_server
 
@@ -51,7 +52,7 @@ class TestCockpitAPI(unittest.TestCase):
     def test_health_status_stats_and_events(self) -> None:
         st, hdrs, data = self._raw_request("GET", "/health")
         self.assertEqual(st, 200)
-        self.assertEqual(json.loads(data)["version"], "2.6.0")
+        self.assertEqual(json.loads(data)["version"], PKG_VERSION)
         self.assertEqual(hdrs.get("Vary"), "Origin")
 
         st, hdrs, data = self._raw_request("GET", "/api/status")

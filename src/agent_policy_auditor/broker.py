@@ -161,6 +161,20 @@ def _match_fs_scope(target_raw: str, lease_pattern_raw: str) -> Tuple[bool, str]
     return False, ""
 
 
+def lease_seconds_remaining(lease: Any, now: Optional[float] = None) -> int:
+    """Whole seconds until a lease dict's ``expires_at`` passes.
+
+    Accepts a lease mapping (or ``CapabilityLease``); missing or
+    malformed input degrades to ``0`` instead of raising.
+    """
+    try:
+        exp = lease.get("expires_at") if isinstance(lease, dict) else getattr(lease, "expires_at", 0)
+        remaining = float(exp) - (float(now) if now is not None else time.time())
+    except (TypeError, ValueError):
+        return 0
+    return max(0, int(remaining))
+
+
 def _parse_finite_float(val: Any, name: str) -> float:
     if isinstance(val, bool):
         raise ValueError(f"{name} must be a finite number, not boolean")
