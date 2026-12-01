@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Agent Policy Auditor v2.7.0 — Capability Lease Broker & Manifest Security Auditor</title>
+  <title>Agent Policy Auditor v2.8.0 — Capability Lease Broker & Manifest Security Auditor</title>
   <meta name="description" content="Zero-dependency Python 3.10+ capability leasing broker, live HMAC-SHA256 action verifier, stdio MCP server, and OWASP LLM manifest security auditor for AI agents.">
   <meta name="keywords" content="AI agent security, capability lease, permission broker, policy auditor, MCP security, OWASP LLM, NIST AI RMF, Neal Frazier Tech, NullAI">
   <meta name="author" content="Neal Frazier Tech (@1nc0gn30)">
@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" href="/assets/icon.png">
 
   <!-- OpenGraph Metadata -->
-  <meta property="og:title" content="Agent Policy Auditor v2.7.0 — Capability Lease Broker & Manifest Auditor">
+  <meta property="og:title" content="Agent Policy Auditor v2.8.0 — Capability Lease Broker & Manifest Auditor">
   <meta property="og:description" content="Time-bound HMAC-SHA256 capability leasing broker, live action verifier, 4-tool stdio MCP server, and OWASP LLM manifest auditor for AI agents.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://policy.nullai.tech/">
@@ -26,7 +26,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@1nc0gn30">
   <meta name="twitter:creator" content="@1nc0gn30">
-  <meta name="twitter:title" content="Agent Policy Auditor v2.7.0 — Capability Lease Broker & Security Auditor">
+  <meta name="twitter:title" content="Agent Policy Auditor v2.8.0 — Capability Lease Broker & Security Auditor">
   <meta name="twitter:description" content="Zero-dependency capability leasing broker, action verifier, stdio MCP server, and manifest security auditor for AI agents.">
   <meta name="twitter:image" content="https://policy.nullai.tech/assets/banner.png">
 
@@ -38,7 +38,7 @@
       {
         "@type": ["WebApplication", "SoftwareApplication"],
         "name": "Agent Policy Auditor",
-        "softwareVersion": "2.7.0",
+        "softwareVersion": "2.8.0",
         "url": "https://policy.nullai.tech/",
         "applicationCategory": "SecurityApplication",
         "operatingSystem": "Linux, POSIX, macOS, Windows",
@@ -619,6 +619,7 @@
       font-weight: 700;
       cursor: pointer;
     }
+    tr.lease-flash td { background: rgba(232, 177, 60, 0.14); }
     .btn-revoke-row:hover {
       background: var(--rose-accent);
       color: #FFFFFF;
@@ -784,7 +785,7 @@
           <h1 class="brand-title">AGENT POLICY AUDITOR</h1>
           <div class="brand-badges">
             <span class="status-pill pill-live" id="daemonStatusBadge">● CONNECTING :8106</span>
-            <span class="status-pill pill-version">v2.7.0 · LOCAL DAEMON &amp; MCP</span>
+            <span class="status-pill pill-version">v2.8.0 · LOCAL DAEMON &amp; MCP</span>
           </div>
         </div>
       </div>
@@ -953,6 +954,7 @@
     <section class="panel" style="margin-bottom:20px;" aria-labelledby="panelActiveLeasesHeading">
       <div class="panel-header">
         <h2 class="panel-title" id="panelActiveLeasesHeading">✦ ACTIVE TIME-BOUND LEASES</h2>
+        <button type="button" class="btn-outline" id="btnCopyLeaseLink" aria-label="Copy link to selected lease">⧉ Copy Lease Link</button>
         <button type="button" class="btn-outline" id="btnRefreshLeases">Refresh</button>
       </div>
       <div class="table-scroll">
@@ -1006,7 +1008,7 @@
     (function () {
       'use strict';
 
-      const APP_VERSION = '2.7.0';
+      const APP_VERSION = '2.8.0';
       const IS_HTTP = window.location.protocol === 'http:' || window.location.protocol === 'https:';
 
       let daemonOnline = false;
@@ -1130,6 +1132,11 @@
 
         leasesList.forEach((l) => {
           const tr = document.createElement('tr');
+          if (typeof LeaseShare !== 'undefined') {
+            const domId = LeaseShare.domIdFor(l.lease_id);
+            if (domId) tr.id = domId;
+          }
+          tr.dataset.leaseId = String(l.lease_id || '');
 
           const tdId = document.createElement('td');
           const codeId = document.createElement('code');
@@ -1193,6 +1200,37 @@
         });
 
         syncVerifySelect();
+        applyLeaseDeepLink();
+      }
+
+      var leaseDeepLinkBound = false;
+      function applyLeaseDeepLink() {
+        try {
+          if (typeof LeaseShare === 'undefined') return;
+          const id = LeaseShare.parseLeaseHash(window.location.hash || '');
+          if (!id) return;
+          const target = document.getElementById(LeaseShare.domIdFor(id) || '');
+          document.querySelectorAll('tr.lease-flash').forEach((el) => el.classList.remove('lease-flash'));
+          if (!target) return;
+          target.scrollIntoView({ block: 'center' });
+          target.classList.add('lease-flash');
+          setTimeout(() => target.classList.remove('lease-flash'), 2000);
+          const inp = document.getElementById('verifyLeaseId');
+          if (inp && !inp.value.trim()) {
+            inp.value = id;
+            if (typeof syncVerifySelect === 'function') syncVerifySelect();
+          }
+          if (!leaseDeepLinkBound) {
+            leaseDeepLinkBound = true;
+            document.getElementById('leaseTableBody').addEventListener('click', (ev) => {
+              const clicked = ev.target && ev.target.closest ? ev.target.closest('tr[data-lease-id]') : null;
+              if (!clicked || ev.target.closest('button')) return;
+              try {
+                history.replaceState(null, '', LeaseShare.buildLeaseHash(clicked.getAttribute('data-lease-id')) || window.location.pathname);
+              } catch (e) {}
+            });
+          }
+        } catch (e) {}
       }
 
       function renderEvents() {
@@ -1467,7 +1505,7 @@
         } else if (type === 'safe') {
           textarea.value = JSON.stringify({
             name: 'sovereign_auditor_agent',
-            version: '2.7.0',
+            version: '2.8.0',
             tools: [
               { name: 'read_file_safe', description: 'Read-only access bounded to workspace', parameters: { type: 'object', properties: { allowed_dir: { type: 'string' } } } },
               { name: 'format_linter', description: 'AST syntax analysis with zero subprocess execution', parameters: { type: 'object', properties: { source: { type: 'string' } } } }
@@ -1621,6 +1659,23 @@
         document.getElementById('btnAuditManifest').addEventListener('click', handleAuditManifest);
         document.getElementById('btnVerifyAction').addEventListener('click', handleVerifyAction);
         document.getElementById('btnRefreshLeases').addEventListener('click', refreshAll);
+        const btnCopyLease = document.getElementById('btnCopyLeaseLink');
+        if (btnCopyLease) btnCopyLease.addEventListener('click', () => {
+          const sel = document.getElementById('verifyLeaseSelect');
+          const id = (sel && sel.value) || (document.getElementById('verifyLeaseId') || {}).value || '';
+          let h = '';
+          try {
+            if (typeof LeaseShare !== 'undefined') h = LeaseShare.buildLeaseHash((id || '').trim());
+          } catch (e) { h = ''; }
+          if (!h) { showToast('Select an active lease first.'); return; }
+          const url = window.location.origin + window.location.pathname + h;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(() => {
+              btnCopyLease.textContent = '✓ Copied Lease Link';
+              setTimeout(() => { btnCopyLease.textContent = '⧉ Copy Lease Link'; }, 1500);
+            }).catch(() => showToast('Copy failed in this browser.'));
+          } else { showToast('Clipboard unavailable in this browser.'); }
+        });
         document.getElementById('btnRefreshEvents').addEventListener('click', refreshAll);
         document.getElementById('btnCopyCert').addEventListener('click', () => handleExport('copy'));
         document.getElementById('btnExportPolicy').addEventListener('click', () => handleExport('export'));
@@ -1675,6 +1730,7 @@
     })();
   </script>
 
+  <script src="/lease_share.js"></script>
   <script src="/sovereign_tutorial.js"></script>
   <script>
     window.addEventListener('DOMContentLoaded', function () {

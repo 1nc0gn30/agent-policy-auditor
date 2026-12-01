@@ -1,4 +1,4 @@
-# Agent Policy Auditor & Capability Leaser (`v2.7.0`)
+# Agent Policy Auditor & Capability Leaser (`v2.8.0`)
 
 ![Agent Policy Auditor Hero Banner](assets/hero-banner.svg)
 
@@ -108,7 +108,7 @@ All routes enforce a strict loopback `Host` header allowlist against DNS rebindi
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/` | Dual-theme Web Policy Cockpit (`public/index.html`, supports `?embed=1&theme=light\|dark`) |
-| `GET` | `/health`, `/api/health` | Service health check (`status: "ok"`, `version: "2.7.0"`, `port`) |
+| `GET` | `/health`, `/api/health` | Service health check (`status: "ok"`, `version: "2.8.0"`, `port`) |
 | `GET` | `/api/status` | Live broker status, uptime, key fingerprint, and aggregate stats |
 | `GET` | `/api/stats` | Broker counters (`active_leases_count`, `total_leases_granted`, `violations_blocked`, budget totals) |
 | `GET` | `/api/leases` | Active capability leases with remaining TTL |
